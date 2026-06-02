@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probador de login</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #1a1d24;
+      --border: #2a2f3a;
+      --text: #e6e8eb;
+      --muted: #8b919e;
+      --accent: #4f8cff;
+      --ok: #3ecf8e;
+      --err: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .card h2 { font-size: 15px; margin: 0 0 14px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+    input {
+      width: 100%;
+      padding: 9px 11px;
+      background: #0f1115;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 14px;
+    }
+    input:focus { outline: none; border-color: var(--accent); }
+    button {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .token-bar {
+      margin: 24px 0 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+    .token-bar .label { font-size: 13px; color: var(--muted); }
+    .token-bar code {
+      display: block;
+      margin-top: 6px;
+      word-break: break-all;
+      font-size: 12px;
+      color: var(--ok);
+      min-height: 16px;
+    }
+    .token-actions { display: flex; gap: 10px; margin-top: 12px; }
+    .token-actions button { margin-top: 0; }
+    .resp {
+      margin-top: 24px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .resp .head {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .status { font-weight: 700; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    pre {
+      margin: 0;
+      padding: 16px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Probador de login</h1>
+    <p class="sub">Pega contra la misma API (<code>/auth/...</code>). Registrate, logueate y probá la ruta protegida.</p>
+
+    <div class="grid">
+      <!-- Registro -->
+      <div class="card">
+        <h2>Registro · POST /auth/register</h2>
+        <label for="reg-email">Email</label>
+        <input id="reg-email" type="email" placeholder="juan@ejemplo.com" />
+        <label for="reg-pass">Contraseña</label>
+        <input id="reg-pass" type="password" placeholder="mínimo 8 caracteres" />
+        <button onclick="registrar()">Registrar</button>
+      </div>
+
+      <!-- Login -->
+      <div class="card">
+        <h2>Login · POST /auth/login</h2>
+        <label for="log-email">Email</label>
+        <input id="log-email" type="email" placeholder="juan@ejemplo.com" />
+        <label for="log-pass">Contraseña</label>
+        <input id="log-pass" type="password" placeholder="tu contraseña" />
+        <button onclick="loguear()">Iniciar sesión</button>
+      </div>
+    </div>
+
+    <!-- Token + ruta protegida -->
+    <div class="token-bar">
+      <span class="label">Token actual (se guarda al loguearte):</span>
+      <code id="token">— sin token —</code>
+      <div class="token-actions">
+        <button class="ghost" onclick="probarMe()">GET /auth/me (usa el token)</button>
+        <button class="ghost" onclick="limpiarToken()">Borrar token</button>
+      </div>
+    </div>
+
+    <!-- Respuesta -->
+    <div class="resp">
+      <div class="head">
+        <span>Última respuesta</span>
+        <span id="status" class="status">—</span>
+      </div>
+      <pre id="body">Todavía no hiciste ninguna llamada.</pre>
+    </div>
+  </div>
+
+  <script>
+    // Guardamos el token en memoria (variable JS). Si querés que sobreviva al
+    // refresh, podés cambiarlo por localStorage, pero para probar alcanza así.
+    let token = null;
+
+    // Muestra una respuesta en el panel: status coloreado + body formateado.
+    function mostrar(status, data) {
+      const statusEl = document.getElementById('status');
+      statusEl.textContent = status;
+      statusEl.className = 'status ' + (status >= 200 && status < 300 ? 'ok' : 'err');
+      document.getElementById('body').textContent = JSON.stringify(data, null, 2);
+    }
+
+    // Helper genérico para pegarle a la API y volcar la respuesta al panel.
+    async function llamar(url, opciones) {
+      try {
+        const res = await fetch(url, opciones);
+        const data = await res.json().catch(() => ({}));
+        mostrar(res.status, data);
+        return { res, data };
+      } catch (err) {
+        mostrar(0, { error: 'No se pudo conectar con el server. ¿Está corriendo?', detalle: String(err) });
+        return {};
+      }
+    }
+
+    async function registrar() {
+      const email = document.getElementById('reg-email').value;
+      const password = document.getElementById('reg-pass').value;
+      await llamar('/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+    }
+
+    async function loguear() {
+      const email = document.getElementById('log-email').value;
+      const password = document.getElementById('log-pass').value;
+      const { res, data } = await llamar('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      // Si el login salió bien, guardamos el token y lo mostramos.
+      if (res && res.ok && data.token) {
+        token = data.token;
+        document.getElementById('token').textContent = token;
+      }
+    }
+
+    async function probarMe() {
+      if (!token) {
+        mostrar(0, { error: 'No hay token. Logueate primero.' });
+        return;
+      }
+      await llamar('/auth/me', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+    }
+
+    function limpiarToken() {
+      token = null;
+      document.getElementById('token').textContent = '— sin token —';
+    }
+  </script>
+</body>
+</html>
